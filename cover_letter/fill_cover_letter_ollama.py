@@ -1,4 +1,5 @@
 import streamlit as st
+import streamlit.components.v1
 from langchain_community.chat_models import ChatOllama
 from langchain.prompts import PromptTemplate
 from langchain.chains import LLMChain
@@ -29,8 +30,8 @@ company_name = st.text_input("Company name (used for output filename):")
 generate_button = st.button("Generate Cover Letter")
 
 if generate_button:
-    if not uploaded_file or not job_description or not company_name:
-        st.warning("Please upload a template, paste a job description, and enter the company name.")
+    if not uploaded_file or not job_description:
+        st.warning("Please upload a template and paste a job description.")
     else:
         # --- Load template text ---
         template_text = load_template(uploaded_file)
@@ -45,14 +46,15 @@ if generate_button:
                 "You are an experienced hiring manager helping someone write a sincere, human-sounding cover letter.\n\n"
                 "Your goal is to make the letter sound like it was written by a thoughtful professional — natural, warm, and specific — "
                 "not like an AI or template.\n\n"
+                "Follow the guidelines below strictly\n"
                 "Guidelines:\n"
                 "- Avoid robotic phrasing, clichés, or exact copying of the job description.\n"
-                "- Naturally weave in relevant parts of the job description without overdoing it.\n"
+                "- Naturally weave in relevant parts of the job description without overdoing it or copying phrases and expecially numbers from the description.\n"
                 "- Rather than rewriting the coverletter, stick to the template and fill in the blanks.\n"
                 "- Vary sentence length and rhythm to make it sound genuinely written by a human.\n"
                 "- Do not include text that is not part of the cover letter, like 'Here is your cover letter:'.\n"
-                "- Comapnies with something like (S25) at the end of ther name are YC startups, so the name of CompanyName (S24) is just CompanyName.\n"
-                "- When mentioning a companies mission, refer to it in general terms, avoid parroting specific phrases and numbers from the job description like ' x%' of 'something' or ' 1000 users'.\n"
+                "- Comapnies with something like (S25) at the end of ther name are YC startups, so the name of CompanyName (S24) is just CompanyName. Do not include the (S24) or similar additions in your answer\n"
+                "- Avoid using specific phrases and numbers from the job description like ' x%' of 'something' or ' 1000 users'. Instead of repeating details, summarize them naturally in your own words. \n"
                 "- Verify output follows all previously defined guidelines.\n\n"
                 "Template:\n{cover_template}\n\n"
                 "Job Description:\n{job_description}\n\n"
@@ -84,15 +86,47 @@ if generate_button:
             if idx != -1:
                 result = result[idx:].strip()
 
+        
+
         # --- Output section ---
-        filename = f"{company_name.strip().lower().replace(' ', '_')}_cover_letter.txt"
+                # Use 'my' if company name is blank
+        safe_name = company_name.strip().lower().replace(' ', '_') if company_name.strip() else 'my'
+        filename = f"{safe_name}_cover_letter.txt"
+
         st.success("✅ Cover letter generated successfully!")
 
-        st.download_button(
-            label="📥 Download Cover Letter",
-            data=result,
-            file_name=filename,
-            mime="text/plain",
-        )
+        col1, col2 = st.columns(2)
+        
+        with col1:
+            st.download_button(
+                label="📥 Download Cover Letter",
+                data=result,
+                file_name=filename,
+                mime="text/plain",
+            )
+        
+        with col2:
+            # JavaScript-based copy button
+            copy_button_html = f"""
+            <button onclick="copyToClipboard()" style="
+                background-color: #4CAF50;
+                color: white;
+                padding: 10px 20px;
+                border: none;
+                border-radius: 4px;
+                cursor: pointer;
+                font-size: 14px;
+            ">📋 Copy to Clipboard</button>
+            <textarea id="textToCopy" style="position: absolute; left: -9999px;">{result}</textarea>
+            <script>
+            function copyToClipboard() {{
+                var text = document.getElementById("textToCopy");
+                text.select();
+                document.execCommand("copy");
+                alert("Copied to clipboard!");
+            }}
+            </script>
+            """
+            st.components.v1.html(copy_button_html, height=50)
 
-        st.text_area("📋 Copy your cover letter:", result, height=400)
+        st.text_area("📋 Your cover letter:", result, height=400)

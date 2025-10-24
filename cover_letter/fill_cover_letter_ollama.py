@@ -2,7 +2,6 @@ import streamlit as st
 import streamlit.components.v1
 from langchain_community.chat_models import ChatOllama
 from langchain.prompts import PromptTemplate
-from langchain.chains import LLMChain
 from docx import Document
 import os
 
@@ -18,6 +17,12 @@ def load_template(file) -> str:
     else:
         st.error("Please upload a .txt or .docx file.")
         return ""
+
+# --- Initialize session state ---
+if 'generated_letter' not in st.session_state:
+    st.session_state.generated_letter = None
+if 'filename' not in st.session_state:
+    st.session_state.filename = None
 
 # --- Streamlit UI ---
 st.set_page_config(page_title="Cover Letter Generator", page_icon="✉️", layout="centered")
@@ -46,25 +51,32 @@ if generate_button:
                 "You are an experienced hiring manager helping someone write a sincere, human-sounding cover letter.\n\n"
                 "Your goal is to make the letter sound like it was written by a thoughtful professional — natural, warm, and specific — "
                 "not like an AI or template.\n\n"
-                "Follow the guidelines below strictly\n"
-                "Guidelines:\n"
-                "- Avoid robotic phrasing, clichés, or exact copying of the job description.\n"
-                "- Naturally weave in relevant parts of the job description without overdoing it or copying phrases and expecially numbers from the description.\n"
-                "- Rather than rewriting the coverletter, stick to the template and fill in the blanks.\n"
-                "- Vary sentence length and rhythm to make it sound genuinely written by a human.\n"
-                "- Do not include text that is not part of the cover letter, like 'Here is your cover letter:'.\n"
-                "- Comapnies with something like (S25) at the end of ther name are YC startups, so the name of CompanyName (S24) is just CompanyName. Do not include the (S24) or similar additions in your answer\n"
-                "- Avoid using specific phrases and numbers from the job description like ' x%' of 'something' or ' 1000 users'. Instead of repeating details, summarize them naturally in your own words. \n"
-                "- Verify output follows all previously defined guidelines.\n\n"
+                "Follow these guidelines strictly:\n\n"
+                "CRITICAL RULES:\n"
+                "- DO NOT copy exact phrases, percentages, or specific numbers from the job description (e.g., '80%', '1000 users', '$5M funding')\n"
+                "- DO NOT use robotic or clichéd language (e.g., 'I am excited to apply', 'proven track record', 'hit the ground running')\n"
+                "- DO NOT rewrite the entire cover letter - preserve the template structure and only fill in the blanks/placeholders\n"
+                "- DO NOT include any meta-text like 'Here is your cover letter:' or similar introductions\n\n"
+                "WHAT TO DO:\n"
+                "- Fill in template blanks with relevant details from the job description, but paraphrase naturally\n"
+                "- Use varied sentence structures - mix short and long sentences for natural rhythm\n"
+                "- Write in a warm, professional tone as if speaking to a respected colleague\n"
+                "- For YC companies with notation like 'CompanyName (S24)', use only 'CompanyName' in the output\n"
+                "- Instead of copying metrics, express the general concept (e.g., 'rapid user growth' instead of '1000 users')\n"
+                "- Connect your experience to the role's needs without directly quoting the job posting\n\n"
                 "Template:\n{cover_template}\n\n"
                 "Job Description:\n{job_description}\n\n"
-                "Output only the final cover letter text."
+                "Output only the final cover letter text - no preamble, no explanations, just the letter itself."
             ),
         )
-        chain = LLMChain(llm=llm, prompt=prompt)
 
         with st.spinner("Generating your custom cover letter..."):
-            result = chain.run(cover_template=template_text, job_description=job_description)
+            result = llm.invoke(prompt.format(cover_template=template_text, job_description=job_description))
+            # Extract content from the response
+            if hasattr(result, 'content'):
+                result = result.content
+            else:
+                result = str(result)
 
 
         # --- Clean up unwanted prefixes ---
@@ -86,47 +98,57 @@ if generate_button:
             if idx != -1:
                 result = result[idx:].strip()
 
-        
-
-        # --- Output section ---
-                # Use 'my' if company name is blank
+        # Use 'my' if company name is blank
         safe_name = company_name.strip().lower().replace(' ', '_') if company_name.strip() else 'my'
         filename = f"{safe_name}_cover_letter.txt"
-
-        st.success("✅ Cover letter generated successfully!")
-
-        col1, col2 = st.columns(2)
         
-        with col1:
-            st.download_button(
-                label="📥 Download Cover Letter",
-                data=result,
-                file_name=filename,
-                mime="text/plain",
-            )
-        
-        with col2:
-            # JavaScript-based copy button
-            copy_button_html = f"""
-            <button onclick="copyToClipboard()" style="
-                background-color: #4CAF50;
-                color: white;
-                padding: 10px 20px;
-                border: none;
-                border-radius: 4px;
-                cursor: pointer;
-                font-size: 14px;
-            ">📋 Copy to Clipboard</button>
-            <textarea id="textToCopy" style="position: absolute; left: -9999px;">{result}</textarea>
-            <script>
-            function copyToClipboard() {{
-                var text = document.getElementById("textToCopy");
-                text.select();
+        # Store in session state
+        st.session_state.generated_letter = result
+        st.session_state.filename = filename
+
+# --- Display output if available ---
+if st.session_state.generated_letter:
+    st.success("✅ Cover letter generated successfully!")
+
+    col1, col2 = st.columns(2)
+    
+    with col1:
+        st.download_button(
+            label="📥 Download Cover Letter",
+            data=st.session_state.generated_letter,
+            file_name=st.session_state.filename,
+            mime="text/plain",
+            key="download_btn"
+        )
+    
+    with col2:
+        # JavaScript-based copy button that doesn't trigger rerun
+        copy_button_html = f"""
+        <button onclick="copyToClipboard()" style="
+            background-color: #4CAF50;
+            color: white;
+            padding: 10px 20px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 14px;
+        ">📋 Copy to Clipboard</button>
+        <textarea id="textToCopy" style="position: absolute; left: -9999px;">{st.session_state.generated_letter}</textarea>
+        <script>
+        function copyToClipboard() {{
+            var text = document.getElementById("textToCopy");
+            text.select();
+            text.setSelectionRange(0, 99999);
+            navigator.clipboard.writeText(text.value).then(function() {{
+                alert("Copied to clipboard!");
+            }}, function(err) {{
+                // Fallback for older browsers
                 document.execCommand("copy");
                 alert("Copied to clipboard!");
-            }}
-            </script>
-            """
-            st.components.v1.html(copy_button_html, height=50)
+            }});
+        }}
+        </script>
+        """
+        st.components.v1.html(copy_button_html, height=50)
 
-        st.text_area("📋 Your cover letter:", result, height=400)
+    st.text_area("📋 Your cover letter:", st.session_state.generated_letter, height=400, key="output_area")

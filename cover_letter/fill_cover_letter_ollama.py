@@ -23,6 +23,8 @@ if 'generated_letter' not in st.session_state:
     st.session_state.generated_letter = None
 if 'filename' not in st.session_state:
     st.session_state.filename = None
+if 'generation_count' not in st.session_state:
+    st.session_state.generation_count = 0
 
 # --- Streamlit UI ---
 st.set_page_config(page_title="Cover Letter Generator", page_icon="✉️", layout="centered")
@@ -102,9 +104,10 @@ if generate_button:
         safe_name = company_name.strip().lower().replace(' ', '_') if company_name.strip() else 'my'
         filename = f"{safe_name}_cover_letter.txt"
         
-        # Store in session state
+        # Store in session state and increment counter to force UI refresh
         st.session_state.generated_letter = result
         st.session_state.filename = filename
+        st.session_state.generation_count += 1
 
 # --- Display output if available ---
 if st.session_state.generated_letter:
@@ -151,4 +154,4 @@ if st.session_state.generated_letter:
         """
         st.components.v1.html(copy_button_html, height=50)
 
-    st.text_area("📋 Your cover letter:", st.session_state.generated_letter, height=400, key="output_area")
+    st.text_area("📋 Your cover letter:", st.session_state.generated_letter, height=400, key=f"output_area_{st.session_state.generation_count}")
